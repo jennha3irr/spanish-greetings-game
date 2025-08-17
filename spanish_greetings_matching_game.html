@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Saludos y Despedidas • Matching Game</title>
+<style>
+  :root{
+    --bg:#f6f8ff;
+    --ink:#111827;
+    --muted:#6b7280;
+    --primary:#2563eb;
+    --accent:#10b981;
+    --card:#ffffff;
+    --shadow: 0 10px 20px rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.06);
+    --es:#e0f2fe;
+    --en:#ecfdf5;
+  }
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    color:var(--ink);
+    background:
+      radial-gradient(1200px 600px at 10% -10%, #e0e7ff 0%, transparent 60%),
+      radial-gradient(800px 400px at 110% 10%, #cffafe 0%, transparent 55%),
+      var(--bg);
+  }
+  .wrap{ max-width: 1100px; margin: 24px auto; padding: 16px; }
+  header{ display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  h1{ font-size: clamp(1.2rem, 2vw + 1rem, 2rem); margin:0; letter-spacing:.3px; }
+  .sub{ color:var(--muted); font-size:.95rem; }
+  .panel{ background:var(--card); box-shadow:var(--shadow); border-radius:16px; padding:12px 14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .controls{ margin-top:12px; }
+  label{ font-size:.95rem; color:var(--muted); }
+  select, button.toggle, button.primary, button.ghost{
+    border:1px solid #e5e7eb; background:#fff; border-radius:12px; padding:10px 12px; font-size:1rem; cursor:pointer;
+  }
+  select:focus, button:focus{ outline: 3px solid #bfdbfe; outline-offset:2px; }
+  button.primary{ background: var(--primary); color:#fff; border-color:transparent; box-shadow: 0 6px 18px rgba(37,99,235,.25); }
+  button.primary:hover{ filter: brightness(1.05); }
+  button.ghost{ background:#fff; }
+  button.toggle.active{ background: var(--accent); color:#073b31; border-color: transparent; }
+  .stats{ display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  .stat{ background:var(--card); box-shadow:var(--shadow); border-radius:14px; padding:10px 12px; font-variant-numeric: tabular-nums; }
+  .grid{ margin-top:18px; display:grid; gap:14px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .card-btn{ position:relative; width:100%; aspect-ratio: 5/6; border:0; background:transparent; cursor:pointer; perspective: 1000px; }
+  .card{ border-radius:16px; width:100%; height:100%; transform-style: preserve-3d; transition: transform .4s ease; box-shadow: var(--shadow); }
+  .card.flipped{ transform: rotateY(180deg); }
+  .face{ position:absolute; inset:0; backface-visibility: hidden; border-radius:16px; display:flex; align-items:center; justify-content:center; padding:10px; }
+  .back{ background: linear-gradient(135deg, #dbeafe, #fef3c7); border: 2px dashed #cbd5e1; color:#1f2937; font-weight:600; font-size: clamp(1rem, 1.2vw + .7rem, 1.3rem); }
+  .front{ transform: rotateY(180deg); font-weight: 800; letter-spacing:.2px; font-size: clamp(1.1rem, 1.5vw + .9rem, 1.6rem); }
+  .front.es{ background: var(--es); color:#0c4a6e; }
+  .front.en{ background: var(--en); color:#065f46; }
+  .muted{ color:var(--muted); }
+  .pairs-list{ margin-top:12px; background:var(--card); box-shadow:var(--shadow); border-radius:14px; padding:12px 14px; display:none; }
+  .pairs-list.show{ display:block; }
+  .pairs-list ul{ display:grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap:8px 16px; padding-left:16px; }
+  footer{ margin:20px 0 8px; text-align:center; color:var(--muted); font-size:.9rem; }
+  .confetti{ position: fixed; top: -10px; width:8px; height:8px; border-radius:50%; pointer-events:none; animation: fall 1200ms linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); opacity:0.7; } }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Saludos y Despedidas <span class="sub">• Spanish Greetings & Farewells Matching</span></h1>
+        <div class="sub">Match each <strong>Spanish</strong> card with its <strong>English</strong> partner. Spanish cards are light blue; English cards are light green.</div>
+      </div>
+      <div class="stats">
+        <div class="stat">⏱️ Time: <span id="time">0:00</span></div>
+        <div class="stat">🎯 Moves: <span id="moves">0</span></div>
+        <div class="stat">✅ Matches: <span id="matches">0</span>/<span id="total">0</span></div>
+      </div>
+    </header>
+
+    <div class="panel controls" role="region" aria-label="Game controls">
+      <div>
+        <label for="difficulty">Difficulty:</label>
+        <select id="difficulty" aria-label="Select difficulty">
+          <option value="easy">Easy (4 pairs)</option>
+          <option value="medium">Medium (6 pairs)</option>
+          <option value="full" selected>Full (8 pairs)</option>
+        </select>
+      </div>
+      <button id="newGameBtn" class="primary">🃏 New Game</button>
+      <button id="showListBtn" class="ghost">📖 Word List</button>
+      <button id="soundBtn" class="toggle active" aria-pressed="true" aria-label="Toggle sound">🔊 Sound</button>
+      <div class="stat">🏆 Best: <span id="best">—</span></div>
+    </div>
+
+    <div id="pairsList" class="pairs-list" aria-live="polite"></div>
+    <main id="grid" class="grid" aria-label="Card grid"></main>
+    <footer>Tip: Click or press Enter to flip a card. The game starts on your first flip.</footer>
+  </div>
+
+<script>
+(function(){
+  const ALL_PAIRS = [
+    { id:'hola', es:'Hola', en:'Hello' },
+    { id:'buenos_dias', es:'Buenos días', en:'Good morning' },
+    { id:'buenas_tardes', es:'Buenas tardes', en:'Good afternoon' },
+    { id:'buenas_noches', es:'Buenas noches', en:'Good night' },
+    { id:'adios', es:'Adiós', en:'Goodbye' },
+    { id:'hasta_luego', es:'Hasta luego', en:'See you later' },
+    { id:'hasta_manana', es:'Hasta mañana', en:'See you tomorrow' },
+    { id:'chao', es:'Chao', en:'Bye' }
+  ];
+
+  const DIFF_SIZES = { easy:4, medium:6, full:8 };
+  const grid = document.getElementById('grid');
+  const timeEl = document.getElementById('time');
+  const movesEl = document.getElementById('moves');
+  const matchesEl = document.getElementById('matches');
+  const totalEl = document.getElementById('total');
+  const bestEl = document.getElementById('best');
+  const difficultySel = document.getElementById('difficulty');
+  const newGameBtn = document.getElementById('newGameBtn');
+  const soundBtn = document.getElementById('soundBtn');
+  const showListBtn = document.getElementById('showListBtn');
+  const pairsList = document.getElementById('pairsList');
+
+  let deck = [];
+  let first = null;
+  let second = null;
+  let lock = false;
+  let moves = 0;
+  let matches = 0;
+  let totalPairs = 0;
+  let started = false;
+  let timerId = null;
+  let seconds = 0;
+  let soundOn = true;
+
+  function shuffle(arr){
+    for(let i=arr.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [arr[i],arr[j]] = [arr[j],arr[i]];
+    }
+    return arr;
+  }
+
+  function choosePairs(){
+    const n = DIFF_SIZES[difficultySel.value] || 8;
+    const pool = ALL_PAIRS.slice(0);
+    shuffle(pool);
+    return pool.slice(0, n);
+  }
+
+  function buildDeck(){
+    const pairs = choosePairs();
+    totalPairs = pairs.length;
+    totalEl.textContent = totalPairs;
+    const cards = [];
+    pairs.forEach(p => {
+      cards.push({ pairId: p.id, lang:'es', text:p.es });
+      cards.push({ pairId: p.id, lang:'en', text:p.en });
+    });
+    shuffle(cards);
+    deck = cards;
+    renderGrid();
+    renderPairsList(pairs);
+    updateBest();
+  }
+
+  function renderPairsList(pairs){
+    const rows = pairs.map(p => `<li><strong>${p.es}</strong> <span class="muted">=</span> ${p.en}</li>`).join("");
+    pairsList.innerHTML = `<ul>${rows}</ul>`;
+  }
+
+  function formatTime(s){
+    const m = Math.floor(s/60);
+    const r = (s%60).toString().padStart(2,'0');
+    return `${m}:${r}`;
+  }
+
+  function startTimer(){
+    if(timerId) return;
+    timerId = setInterval(() => {
+      seconds++;
+      timeEl.textContent = formatTime(seconds);
+    }, 1000);
+  }
+
+  function resetTimer(){
+    clearInterval(timerId);
+    timerId = null;
+    seconds = 0;
+    timeEl.textContent = '0:00';
+  }
+
+  function speak(text, lang){
+    if(!soundOn) return;
+    if(!('speechSynthesis' in window)) return;
+    const utter = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices();
+    const target = lang === 'es' ? 'es' : 'en';
+    const voice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith(target));
+    if(voice) utter.voice = voice;
+    utter.rate = 0.95;
+    utter.pitch = 1.0;
+    speechSynthesis.speak(utter);
+  }
+
+  function createCardEl(card){
+    const btn = document.createElement('button');
+    btn.className = 'card-btn';
+    btn.setAttribute('aria-label', card.lang === 'es' ? `Spanish card: ${card.text}` : `English card: ${card.text}`);
+    btn.innerHTML = `
+      <div class="card" data-pair="${card.pairId}" data-lang="${card.lang}" data-text="${card.text}">
+        <div class="face back" aria-hidden="true">✨ Flip</div>
+        <div class="face front ${card.lang}">${card.text}</div>
+      </div>
+    `;
+    btn.addEventListener('click', () => onFlip(btn));
+    btn.addEventListener('keydown', (e)=>{
+      if(e.key === 'Enter' || e.key === ' '){
+        e.preventDefault();
+        onFlip(btn);
+      }
+    });
+    return btn;
+  }
+
+  function onFlip(btn){
+    if(lock) return;
+    const cardEl = btn.querySelector('.card');
+    if(cardEl.classList.contains('flipped')) return;
+
+    if(!started){
+      started = true;
+      startTimer();
+    }
+
+    cardEl.classList.add('flipped');
+    const data = {
+      pairId: cardEl.dataset.pair,
+      lang: cardEl.dataset.lang,
+      text: cardEl.dataset.text
+    };
+
+    speak(data.text, data.lang);
+
+    if(!first){
+      first = { btn, data };
+      return;
+    }
+    if(first && !second){
+      second = { btn, data };
+      moves++; movesEl.textContent = moves;
+      checkMatch();
+    }
+  }
+
+  function checkMatch(){
+    const a = first.data, b = second.data;
+    const match = a.pairId === b.pairId && a.lang !== b.lang;
+    if(match){
+      matches++; matchesEl.textContent = matches;
+      first.btn.style.pointerEvents = 'none';
+      second.btn.style.pointerEvents = 'none';
+      pulse(first.btn); pulse(second.btn);
+      setTimeout(()=> speak('¡Muy bien!', 'es'), 150);
+      first = null; second = null;
+      if(matches === totalPairs){ onWin(); }
+    }else{
+      lock = true;
+      setTimeout(()=>{
+        first.btn.querySelector('.card').classList.remove('flipped');
+        second.btn.querySelector('.card').classList.remove('flipped');
+        first = null; second = null;
+        lock = false;
+      }, 800);
+    }
+  }
+
+  function pulse(el){
+    el.animate([{transform:'scale(1)'},{transform:'scale(1.05)'},{transform:'scale(1)'}],{duration:300, easing:'ease-out'});
+  }
+
+  function onWin(){
+    clearInterval(timerId); timerId = null;
+    celebrate();
+    saveBest();
+    updateBest();
+    setTimeout(()=> alert(`¡Excelente! You matched all ${totalPairs} pairs in ${formatTime(seconds)} with ${moves} moves.`), 50);
+  }
+
+  function celebrate(){
+    const colors = ['#f87171','#fb923c','#fbbf24','#34d399','#60a5fa','#a78bfa'];
+    for(let i=0;i<120;i++){
+      const dot = document.createElement('div');
+      dot.className = 'confetti';
+      dot.style.left = Math.random()*100 + 'vw';
+      dot.style.background = colors[Math.floor(Math.random()*colors.length)];
+      dot.style.transform = `translateY(0) rotate(${Math.random()*360}deg)`;
+      dot.style.animationDuration = (900 + Math.random()*700) + 'ms';
+      document.body.appendChild(dot);
+      setTimeout(()=> dot.remove(), 1400);
+    }
+  }
+
+  function saveBest(){
+    const key = 'best_' + difficultySel.value;
+    const prev = JSON.parse(localStorage.getItem(key) || 'null');
+    const current = { seconds, moves };
+    if(!prev || current.seconds < prev.seconds || (current.seconds === prev.seconds && current.moves < prev.moves)){
+      localStorage.setItem(key, JSON.stringify(current));
+    }
+  }
+
+  function updateBest(){
+    const key = 'best_' + difficultySel.value;
+    const prev = JSON.parse(localStorage.getItem(key) || 'null');
+    if(prev){
+      bestEl.textContent = `${formatTime(prev.seconds)} / ${prev.moves} moves`;
+    }else{
+      bestEl.textContent = '—';
+    }
+  }
+
+  function renderGrid(){
+    grid.innerHTML = '';
+    matches = 0; moves = 0; started = false; lock=false; first=null; second=null;
+    matchesEl.textContent = '0';
+    movesEl.textContent = '0';
+    resetTimer();
+    deck.forEach(card => grid.appendChild(createCardEl(card)));
+  }
+
+  newGameBtn.addEventListener('click', buildDeck);
+  difficultySel.addEventListener('change', buildDeck);
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundBtn.classList.toggle('active', soundOn);
+    soundBtn.setAttribute('aria-pressed', String(soundOn));
+  });
+  showListBtn.addEventListener('click', () => { pairsList.classList.toggle('show'); });
+
+  buildDeck();
+  if('speechSynthesis' in window){ window.speechSynthesis.onvoiceschanged = () => {}; }
+})();
+</script>
+</body>
+</html>
